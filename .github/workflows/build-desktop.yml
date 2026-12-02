@@ -1,0 +1,86 @@
+
+name: Build PresentationMaker
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: PresentationMaker-Windows
+          - os: macos-latest
+            artifact: PresentationMaker-macOS
+          - os: ubuntu-22.04
+            artifact: PresentationMaker-Linux
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-desktop.txt
+          pip install pyinstaller
+
+      - name: Build pipeline runner
+        run: |
+          pyinstaller --noconfirm --clean --onedir --console --name pipeline_runner --collect-all onnxruntime --collect-all tokenizers --collect-all huggingface_hub --hidden-import generate_presentation --hidden-import hybrid_search --hidden-import search_images --hidden-import generate_content --hidden-import evidence_selection pipeline_runner.py
+
+      - name: Build desktop application
+        run: |
+          pyinstaller --noconfirm --clean --onedir --windowed --name PresentationMaker --collect-all PySide6 desktop_app.py
+
+      - name: Include runner in Windows app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Copy-Item -Recurse -Force "dist/pipeline_runner" "dist/PresentationMaker/pipeline_runner"
+
+      - name: Include runner in macOS app
+        if: runner.os == 'macOS'
+        run: |
+          cp -a dist/pipeline_runner "dist/PresentationMaker.app/Contents/MacOS/pipeline_runner"
+
+      - name: Include runner in Linux app
+        if: runner.os == 'Linux'
+        run: |
+          cp -a dist/pipeline_runner dist/PresentationMaker/pipeline_runner
+
+      - name: Upload Windows build
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/PresentationMaker/
+
+      - name: Upload macOS build
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/PresentationMaker.app/
+
+      - name: Upload Linux build
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/PresentationMaker/
