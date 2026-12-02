@@ -1,35 +1,18 @@
 import json
 import os
+import requests
 
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types
-
-from config import ENV_FILE, GEMINI_MODEL
-
+from config import ENV_FILE
 
 load_dotenv(ENV_FILE)
 
-_client = None
+BACKEND_URL = os.getenv(
+    "PRESENTATIONMAKER_BACKEND_URL",
+    "https://presentationmaker-backend.onrender.com"
+).rstrip("/")
 
-
-def get_client():
-    """Create the Gemini client only when it is first needed."""
-    global _client
-
-    if _client is None:
-        api_key = os.getenv("GEMINI_API_KEY")
-
-        if not api_key:
-            raise ValueError(
-                f"GEMINI_API_KEY is missing. Add it to {ENV_FILE}"
-            )
-
-        _client = genai.Client(api_key=api_key)
-
-    return _client
-
-
+BACKEND_ACCESS_TOKEN = os.getenv("BACKEND_ACCESS_TOKEN")
 # ---------------------------------------------------------
 # GEMINI STRUCTURED JSON RESPONSE SCHEMA
 # ---------------------------------------------------------
@@ -642,21 +625,45 @@ def generate_slide_content(
         presentation_objective=presentation_objective,
     )
 
-    response = get_client().models.generate_content(
-        model=GEMINI_MODEL,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=RESPONSE_SCHEMA,
-            temperature=0.3,
-        ),
-    )
+        # Send the prompt to the hosted PresentationMaker backend
+    if not BACKEND_ACCESS_TOKEN:
+        raise ValueError("Backend access token is not configured.")
+
+    try:
+        response = requests.post(
+            f"{BACKEND_URL}/generate",
+            json={"prompt": prompt},
+            headers={
+                "Authorization": f"Bearer {BACKEND_ACCESS_TOKEN}"
+            },
+            timeout=(15, 300)
+        )
+
+        response.raise_for_status()
+
+        response_data = response.json()
+        generated_text = response_data.get("generated_content")
+
+        if not generated_text:
+            raise ValueError(
+                "Backend returned empty generated content."
+            )
+
+    except requests.exceptions.Timeout as exc:
+        raise RuntimeError(
+            "Generation timed out. Please try again."
+        ) from exc
+
+    except requests.exceptions.RequestException as exc:
+        raise RuntimeError(
+            f"Backend request failed: {exc}"
+        ) from exc
 
     if not response.text:
         raise ValueError("Gemini returned an empty response.")
 
     try:
-        result = json.loads(response.text)
+        result = json.loads(generated_text)
 
     except json.JSONDecodeError as exc:
         raise ValueError(

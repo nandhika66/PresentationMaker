@@ -26,3 +26,5 @@ streamlit>=1.40
 
 fastapi
 uvicorn[standard]
+
+platformdirs>=4.2

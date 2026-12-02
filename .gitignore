@@ -48,3 +48,26 @@ presentation_request_*/
 .idea/
 .DS_Store
 Thumbs.db
+
+
+presentationmaker.env
+
+# ==============================
+# PyInstaller build files
+# ==============================
+build/
+dist/
+*.spec
+
+# ==============================
+# Platform-specific files
+# ==============================
+*.dmg
+*.app/
+# Installer and generated executables
+installer/*.exe
+
+# PyInstaller build files
+build/
+dist/
+*.spec
